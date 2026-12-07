@@ -78,21 +78,31 @@ end
 
 """
     smooth(ts::TimeEvolution, Δt, f = mean)
+    smooth(ts::TimeEvolution, edges::AbstractVector, f = mean)
 
-Reduce `ts` over consecutive windows of width `Δt` (a `Dates.Period` or unitful
-time) with the statistic `f`. Each non-empty window yields one sample at the
-window center. `f = mean` gives the window mean with the sample standard
-deviation as uncertainty (zero for a single sample; input uncertainties are
-not propagated); `f = extrema` gives a `ClosedInterval`; any other `f` is
-applied to the window values as is.
+Reduce `ts` over windows with the statistic `f`: consecutive windows of width `Δt` (a
+`Dates.Period` or unitful time) from the first timestamp, each sample at the window center, or
+the windows `[edges[k], edges[k+1])` between sorted `edges` (`DateTime` or unitful unix times),
+each sample at the mean time of its window's samples. Empty windows yield no sample. `f = mean`
+gives the window mean with the sample standard deviation as uncertainty (zero for a single
+sample; input uncertainties are not propagated); `f = extrema` gives a `ClosedInterval`; any other
+`f` is applied to the window values as is.
 """
 function smooth(ts::TimeEvolution, Δt, f = mean)
     Δt = _period(Δt)
     windows = filter(w -> !isempty(last(w)), _windows(ts.time, Δt))
-    TimeEvolution([start + Δt ÷ 2 for (start, _) in windows], [f(view(ts.values, idxs)) for (_, idxs) in windows])
+    TimeEvolution([start + Δt ÷ 2 for (start, _) in windows], [_statistic(f)(view(ts.values, idxs)) for (_, idxs) in windows])
 end
-smooth(ts::TimeEvolution, Δt, ::typeof(mean)) = smooth(ts, Δt, _mean_spread)
-smooth(ts::TimeEvolution, Δt, ::typeof(extrema)) = smooth(ts, Δt, v -> ClosedInterval(extrema(v)...))
+function smooth(ts::TimeEvolution, edges::AbstractVector, f = mean)
+    edges = _datetime(edges)
+    issorted(edges) || throw(ArgumentError("window edges must be sorted"))
+    windows = filter(!isempty, [searchsortedfirst(ts.time, a):searchsortedfirst(ts.time, b) - 1 for (a, b) in zip(edges[begin:end-1], edges[begin+1:end])])
+    mean_time(t) = first(t) + Dates.Millisecond(round(Int, mean(Dates.value.(t .- first(t)))))
+    TimeEvolution([mean_time(view(ts.time, idxs)) for idxs in windows], [_statistic(f)(view(ts.values, idxs)) for idxs in windows])
+end
+_statistic(f) = f
+_statistic(::typeof(mean)) = _mean_spread
+_statistic(::typeof(extrema)) = v -> ClosedInterval(extrema(v)...)
 _mean_spread(v) = (x = Measurements.value.(v); measurement(mean(x), std(x; corrected = length(x) > 1)))
 export smooth
 
