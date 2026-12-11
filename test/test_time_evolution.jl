@@ -49,6 +49,16 @@ using IntervalSets: (..)
         @test smooth(ts, 4u"minute", median).values == [1003.0, 1011.0, 1017.0] .* u"keV"
         @test smooth(ts, 4u"minute", std).values ≈ Measurements.uncertainty.(s.values)
         @test smooth(ts, 4u"minute", extrema).values == [1000.0u"keV" .. 1006.0u"keV", 1008.0u"keV" .. 1014.0u"keV", 1016.0u"keV" .. 1018.0u"keV"]
+
+        # Explicit window edges: [0,3), [3,7.5) and the empty [7.5,7.75) minutes; samples at the mean time of each window.
+        edges = t0 .+ [Minute(0), Minute(3), Second(450), Second(465)]
+        e = smooth(ts, edges)
+        @test e.time == t0 .+ [Minute(1), Minute(5)]
+        @test Measurements.value.(e.values) ≈ [1002.0, 1010.0] .* u"keV"
+        @test Measurements.uncertainty.(e.values) ≈ [std(1000.0:2.0:1004.0), std(1006.0:2.0:1014.0)] .* u"keV"
+        @test smooth(ts, datetime2unix.(edges) .* u"s").values == e.values
+        @test smooth(ts, edges, maximum).values == [1004.0, 1014.0] .* u"keV"
+        @test_throws "sorted" smooth(ts, reverse(edges))
     end
 
     @testset "Reductions and selection" begin

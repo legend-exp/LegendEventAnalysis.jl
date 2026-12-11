@@ -18,7 +18,10 @@ r = rate(timestamp, 10u"minute")            # events per second, √N uncertaint
 ```
 
 - `smooth(ts, Δt)` averages over consecutive windows of width `Δt` and
-  reports the spread of each window as the uncertainty.
+  reports the spread of each window as the uncertainty. `smooth(ts, edges)`
+  uses the windows `[edges[k], edges[k+1])` between sorted edges instead
+  (e.g. the DAQ cycle starts) and places each point at the mean time of its
+  window's samples.
 - `relative(ts, reference)` normalizes to the mean of the first `reference`
   samples (an `Integer`) or of the samples within a time span after the first
   timestamp. Units cancel; uncertainties propagate.
